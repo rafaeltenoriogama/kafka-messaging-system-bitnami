@@ -2,13 +2,29 @@
 
 # Kafka Messaging System Bitnami
 
-Send a Studio Ghibli movie event from Python, watch it arrive in Redpanda Console, and read it back with a Kafka consumer. Then use Zabbix and Grafana to see how the services running that workflow are doing.
+A simple, complete Kafka system for local testing. Publish a Studio Ghibli movie event from Python, find it in Redpanda Console, and read it back with a consumer. Then use Zabbix to check whether the broker is reachable and Grafana to see how its availability changes over time.
 
-This project is a simple, complete Kafka system for local testing. Docker Compose brings up the Bitnami Apache Kafka broker in KRaft mode, Redpanda Console for inspecting topics, Zabbix for collecting metrics, and Grafana for visualizing them. Python producer and consumer examples give you a starting point for building your own clients. An Nginx home page links to the web interfaces.
+## What runs in Docker
+
+Docker Compose starts the services on the shared `messaging-net` network. The broker and the two monitoring tools each have a named volume for their data.
+
+| Compose service | What it does |
+| --- | --- |
+| `kafka` | Runs Bitnami's Apache Kafka image. One KRaft node acts as both broker and controller, so the broker stores events and the controller manages cluster metadata without a separate ZooKeeper service. Kafka data lives in `kafka_data`. |
+| `redpanda-console` | Connects to `kafka:9092` and provides a browser for Kafka topics, records, partitions, and consumer groups. |
+| `zabbix-server` | Schedules monitoring checks, processes results, and stores monitoring history in MySQL. |
+| `zabbix-web` | Serves the Zabbix interface for configuring hosts and checks. It also exposes the API Grafana queries. |
+| `zabbix-mysql` | Runs the database for Zabbix configuration, events, and collected values. Data lives in `zabbix_mysql_data`. |
+| `zabbix-agent` | Provides a general-purpose agent for testing collection from a monitored host. |
+| `zabbix-agent-kafka` | Provides a separate agent for broker reachability checks over the Docker network. Kafka also exposes JMX on port `9999` for clients configured to collect JVM and broker metrics. |
+| `grafana` | Uses the Zabbix plugin to query monitoring data and visualize it in dashboards. Grafana's local configuration and dashboards live in `grafana_data`. |
+| `web-static` | Uses Nginx to serve the project's home page at port `8081`. |
+
+The Python examples are clients you run separately on the Compose network. They use `kafka-python` to publish and consume JSON on `ghibli-movies`. [Python producer and consumer examples](./configs/kafka/kafka-pub-sub/)
 
 ## Run locally
 
-The Compose file references `bitnami/kafka:3.4.0`, a tag that is unavailable on Docker Hub. To pull the same version from Bitnami's legacy repository, set the `kafka` service image to `bitnamilegacy/kafka:3.4.0`. [docker-compose.yml](./docker-compose.yml)
+The original `bitnami/kafka:3.4.0` tag is unavailable on Docker Hub. Set the `kafka` service image to `bitnamilegacy/kafka:3.4.0` to use the archived build for this lab. [Compose file](./docker-compose.yml) · [Bitnami image catalog](https://github.com/bitnami/containers)
 
 With Docker and Docker Compose installed, run this from the project directory:
 
@@ -16,17 +32,43 @@ With Docker and Docker Compose installed, run this from the project directory:
 docker compose up -d
 ```
 
-| Service | Use |
+| Interface | Local address |
 | --- | --- |
-| [Home page](http://localhost:8081) | Find links to the web interfaces |
-| [Redpanda Console](http://localhost:8082) | Inspect topics and messages |
-| [Zabbix](http://localhost:8080) | Configure hosts and collect metrics |
-| [Grafana](http://localhost:3000) | Set up the Zabbix data source and build dashboards |
+| Nginx home page | [localhost:8081](http://localhost:8081) |
+| Redpanda Console | [localhost:8082](http://localhost:8082) |
+| Zabbix | [localhost:8080](http://localhost:8080) |
+| Grafana | [localhost:3000](http://localhost:3000) |
 
-## Try the workflow
+Allow time for Zabbix to initialize its MySQL schema on the first run. Run `docker compose down` when you finish the lab.
 
-1. **Publish and consume.** From a Python environment on the Compose network, install `kafka-python` and set the broker in both scripts to `kafka:9092`. Run the producer to publish JSON to `ghibli-movies`, then run the consumer to read the events. [Python examples](./configs/kafka/kafka-pub-sub/)
-2. **Inspect the topic.** Open `ghibli-movies` in Redpanda Console to see the records sent by the producer. [Redpanda Console](http://localhost:8082)
-3. **Monitor the services.** Register hosts in Zabbix, then add Zabbix as a Grafana data source to build dashboards from the metrics it collects. [Zabbix setup](./configs/zabbix/basic-zabbix-host-config.md) · [Grafana setup](./configs/grafana/basic-grafana-config.md)
+## Follow an event in Redpanda Console
 
-Run `docker compose down` to stop the services.
+Install `kafka-python` in a Python environment on `messaging-net` and change the broker in both scripts to `kafka:9092`. Run the producer, open `ghibli-movies` in Redpanda Console, and inspect a record's JSON payload, partition, and offset. Run the consumer to read the same events from Kafka. [Python examples](./configs/kafka/kafka-pub-sub/)
+
+<img src="./resources/redpanda-console.webp" alt="Redpanda Console showing Kafka topics and partitions" width="640">
+
+*Example topic browser from [Redpanda](https://www.redpanda.com/data-streaming/redpanda-console-kafka-ui).*
+
+## Check broker availability in Zabbix
+
+Register a Kafka host in Zabbix and point its agent interface at `zabbix-agent-kafka` on port `10050`. Add a **Zabbix agent** item with key `net.tcp.service[tcp,kafka,9092]` and value type **Numeric (unsigned)**. In **Latest data**, `1` means the agent can reach the Kafka listener and `0` means the connection failed. [Project host setup](./configs/zabbix/basic-zabbix-host-config.md) · [Zabbix agent item keys](https://www.zabbix.com/documentation/7.0/en/manual/config/items/itemtypes/zabbix_agent)
+
+<img src="./resources/zabbix-dashboard.png" alt="Zabbix Global view dashboard showing monitored hosts and system status" width="640">
+
+*Example Global view dashboard from the [Zabbix documentation](https://www.zabbix.com/documentation/current/en/manual/web_interface/frontend_sections/dashboards).*
+
+## Build a Grafana dashboard
+
+Enable the Zabbix plugin and add a Zabbix data source using `http://zabbix-web:8080/api_jsonrpc.php`. Use your Zabbix credentials and click **Save & test**. Add a time series panel for the broker reachability item to see when Kafka was available. [Project Grafana setup](./configs/grafana/basic-grafana-config.md) · [Grafana Zabbix data source guide](https://grafana.com/docs/plugins/alexanderzobnin-zabbix-app/latest/configure/)
+
+<img src="./resources/grafana-dashboard.png" alt="Grafana dashboard displaying time series from Zabbix" width="640">
+
+*Example dashboard from the [Grafana Zabbix plugin](https://github.com/grafana/grafana-zabbix).*
+
+## Why Bitnami and not the Confluent official Docker image?
+
+Bitnami was founded to make open-source applications easier to install and run. Its Kafka image applies that idea by packaging Apache Kafka, its runtime dependencies, and startup scripts that translate container settings into Kafka configuration. [Bitnami's packaging approach](https://docs.bitnami.com/general/faq/get-started/understand-installation/) · [Bitnami's origins](https://opensource.microsoft.com/blog/2016/06/24/bitnami-makes-deploying-open-source-apps-cloud-easy/)
+
+- **Configuration.** Bitnami uses `KAFKA_CFG_*` to populate Kafka properties. For example, `KAFKA_CFG_PROCESS_ROLES=broker,controller` sets `process.roles`. Confluent's official `confluentinc/cp-kafka` image maps broker properties using `KAFKA_*`, so the equivalent is `KAFKA_PROCESS_ROLES`. [Bitnami Kafka image configuration](https://github.com/bitnami/containers/blob/main/bitnami/kafka/README.md) · [Confluent Docker configuration](https://docs.confluent.io/platform/current/installation/docker/config-reference.html)
+- **Startup conventions.** The Bitnami 3.4.0 image used here accepts `KAFKA_ENABLE_KRAFT=yes` and `ALLOW_PLAINTEXT_LISTENER=yes` as image-specific startup settings for this lab. It runs as a non-root user and expects the persistent volume at `/bitnami/kafka`. These settings and paths belong to the image's packaging.
+- **Why it fits this lab.** The Bitnami setup keeps the Kafka side to one KRaft container and exposes the broker settings directly in Compose. Confluent's image also supports KRaft. The choice here is about practicing Bitnami's configuration and storage conventions with the same Apache Kafka clients and monitoring tools. [Confluent KRaft configuration](https://docs.confluent.io/platform/current/installation/docker/config-reference.html)
