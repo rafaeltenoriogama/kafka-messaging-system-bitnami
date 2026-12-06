@@ -2,9 +2,9 @@
 
 # Kafka Messaging System Bitnami
 
-A simple Docker Compose lab for publishing and consuming messages with Apache Kafka, inspecting topics in Redpanda Console, and setting up monitoring with Zabbix and Grafana. An Nginx page provides shortcuts to the web interfaces.
+Send a Studio Ghibli movie event from Python, watch it arrive in Redpanda Console, and read it back with a Kafka consumer. Then use Zabbix and Grafana to see how the services running that workflow are doing.
 
-**Strength.** The Bitnami Kafka broker runs in KRaft mode alongside Zabbix agents, the Zabbix database, and Grafana. The stack covers the full workflow from publishing a message to configuring service monitoring in the same environment.
+This project is a simple, complete Kafka system for local testing. Docker Compose brings up the Bitnami Apache Kafka broker in KRaft mode, Redpanda Console for inspecting topics, Zabbix for collecting metrics, and Grafana for visualizing them. Python producer and consumer examples give you a starting point for building your own clients. An Nginx home page links to the web interfaces.
 
 ## Run locally
 
@@ -23,13 +23,10 @@ docker compose up -d
 | [Zabbix](http://localhost:8080) | Configure hosts and collect metrics |
 | [Grafana](http://localhost:3000) | Set up the Zabbix data source and build dashboards |
 
-## Messaging and monitoring
+## Try the workflow
 
-- The broker advertises `kafka:9092` to clients on the Docker network. To run the Python examples on that network, install `kafka-python` and replace the hardcoded IP address in both scripts with `kafka:9092`. Both scripts use the `ghibli-movies` topic. [Producer and consumer examples](./configs/kafka/kafka-pub-sub/)
-- Once the services are running, register your hosts in Zabbix and add Zabbix as a Grafana data source. [Zabbix setup](./configs/zabbix/basic-zabbix-host-config.md) · [Grafana setup](./configs/grafana/basic-grafana-config.md)
+1. **Publish and consume.** From a Python environment on the Compose network, install `kafka-python` and set the broker in both scripts to `kafka:9092`. Run the producer to publish JSON to `ghibli-movies`, then run the consumer to read the events. [Python examples](./configs/kafka/kafka-pub-sub/)
+2. **Inspect the topic.** Open `ghibli-movies` in Redpanda Console to see the records sent by the producer. [Redpanda Console](http://localhost:8082)
+3. **Monitor the services.** Register hosts in Zabbix, then add Zabbix as a Grafana data source to build dashboards from the metrics it collects. [Zabbix setup](./configs/zabbix/basic-zabbix-host-config.md) · [Grafana setup](./configs/grafana/basic-grafana-config.md)
 
 Run `docker compose down` to stop the services.
-
-## Which project to use
-
-Use this project to explore Kafka messaging and monitoring in the same stack. The Confluent project uses `confluentinc/cp-kafka` with ZooKeeper and has a dedicated listener for producers running on the host.
