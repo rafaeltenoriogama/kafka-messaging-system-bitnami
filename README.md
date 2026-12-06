@@ -1,3 +1,5 @@
+![Display Screen Page](./resources/screen_page.png)
+
 # Kafka Messaging System Bitnami
 
 A simple Docker Compose lab for publishing and consuming messages with Apache Kafka, inspecting topics in Redpanda Console, and setting up monitoring with Zabbix and Grafana. An Nginx page provides shortcuts to the web interfaces.
